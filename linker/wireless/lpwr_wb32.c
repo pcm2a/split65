@@ -9,11 +9,9 @@
 #    include "uart.h"
 #endif
 
-/*
- * Removed [MATRIX_ROWS] and [MATRIX_COLS] to fix sleep mode
- */
-static ioline_t row_pins[] = MATRIX_ROW_PINS;
-static ioline_t col_pins[] = MATRIX_COL_PINS;
+// Right half pins from keyboard.json
+static ioline_t row_pins[] = {A0, A1, A2, A3, A4, C13};
+static ioline_t col_pins[] = {B12, B13, B14, C6, C7, C8, C9, C4, C5};
 
 #if PAL_USE_CALLBACKS != TRUE
 #    error PAL_USE_CALLBACKS must be set to TRUE!
@@ -35,7 +33,6 @@ extern void __early_init(void);
 extern void matrix_init_pins(void);
 
 void palcallback_cb(uint8_t line) __attribute__((weak));
-void palcallback_cb(uint8_t line) {}
 
 void palcallback(void *arg) {
     uint8_t line = (uint32_t)arg & 0xFF;
@@ -58,20 +55,18 @@ void palcallback(void *arg) {
 }
 
 void pal_events_init(void) {
-
     for (uint8_t i = 0; i < 16; i++) {
-        _pal_events[i].cb  = palcallback;
+        _pal_events[i].cb = palcallback;
         _pal_events[i].arg = (void *)(uint32_t)i;
     }
 }
 
 void lpwr_exti_init_hook(void) __attribute__((weak));
-void lpwr_exti_init_hook(void) {}
 
 void lpwr_exti_init(void) {
-
     pal_events_init();
 
+    // Configure right half matrix pins for wake-up (ROW2COL)
 #if DIODE_DIRECTION == ROW2COL
     for (uint8_t i = 0; i < ARRAY_SIZE(col_pins); i++) {
         if (col_pins[i] != NO_PIN) {
@@ -82,26 +77,13 @@ void lpwr_exti_init(void) {
 
     for (uint8_t i = 0; i < ARRAY_SIZE(row_pins); i++) {
         if (row_pins[i] != NO_PIN) {
-            setPinInputHigh(row_pins[i]);
+            palSetLineMode(row_pins[i], PAL_MODE_INPUT_PULLUP);
             waitInputPinDelay();
-            palEnableLineEvent(row_pins[i], PAL_EVENT_MODE_FALLING_EDGE);
+            palEnableLineEvent(row_pins[i], PAL_EVENT_MODE_BOTH_EDGES);
         }
     }
-#elif DIODE_DIRECTION == COL2ROW
-    for (uint8_t i = 0; i < ARRAY_SIZE(row_pins); i++) {
-        if (row_pins[i] != NO_PIN) {
-            setPinOutputOpenDrain(row_pins[i]);
-            writePinLow(row_pins[i]);
-        }
-    }
-
-    for (uint8_t i = 0; i < ARRAY_SIZE(col_pins); i++) {
-        if (col_pins[i] != NO_PIN) {
-            setPinInputHigh(col_pins[i]);
-            waitInputPinDelay();
-            palEnableLineEvent(col_pins[i], PAL_EVENT_MODE_FALLING_EDGE);
-        }
-    }
+#else
+    #error This firmware is configured for ROW2COL only
 #endif
 
 #ifndef LPWR_UART_WAKEUP_DISABLE
@@ -112,7 +94,6 @@ void lpwr_exti_init(void) {
 
     lpwr_exti_init_hook();
 
-    /* IRQ subsystem initialization.*/
     irqInit();
 }
 
@@ -120,46 +101,36 @@ void lpwr_clock_enable_user(void) __attribute__((weak));
 void lpwr_clock_enable_user(void) {}
 
 void lpwr_clock_enable(void) {
-
     __early_init();
 
     PWR->ANAKEY1 = 0x03;
     PWR->ANAKEY2 = 0x0C;
     ANCTL->USBPCR &= ~(ANCTL_USBPCR_DMSTEN | ANCTL_USBPCR_DPSTEN);
-    /* Locks write to ANCTL registers */
     PWR->ANAKEY1 = 0x00;
     PWR->ANAKEY2 = 0x00;
 
-    /* Enable SFM clock */
     RCC->AHBENR1 |= RCC_AHBENR1_CRCSFMEN;
-
-    /* Enable USB peripheral clock */
     RCC->AHBENR1 |= RCC_AHBENR1_USBEN;
-
-    /* Configure USB FIFO clock source */
     RCC->USBFIFOCLKSRC = RCC_USBFIFOCLKSRC_USBCLK;
-
-    /* Enable USB FIFO clock */
     RCC->USBFIFOCLKENR = RCC_USBFIFOCLKENR_CLKEN;
 
-    /* Configure and enable USBCLK */
-#        if (WB32_USBPRE == WB32_USBPRE_DIV1P5)
+#if (WB32_USBPRE == WB32_USBPRE_DIV1P5)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
-    RCC->USBPRE    = RCC_USBPRE_SRCEN;
+    RCC->USBPRE = RCC_USBPRE_SRCEN;
     RCC->USBPRE |= RCC_USBPRE_RATIO_1_5;
     RCC->USBPRE |= RCC_USBPRE_DIVEN;
-#        elif (WB32_USBPRE == WB32_USBPRE_DIV1)
+#elif (WB32_USBPRE == WB32_USBPRE_DIV1)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
-    RCC->USBPRE    = RCC_USBPRE_SRCEN;
+    RCC->USBPRE = RCC_USBPRE_SRCEN;
     RCC->USBPRE |= 0x00;
-#        elif (WB32_USBPRE == WB32_USBPRE_DIV2)
+#elif (WB32_USBPRE == WB32_USBPRE_DIV2)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
-    RCC->USBPRE    = RCC_USBPRE_SRCEN;
+    RCC->USBPRE = RCC_USBPRE_SRCEN;
     RCC->USBPRE |= RCC_USBPRE_RATIO_2;
     RCC->USBPRE |= RCC_USBPRE_DIVEN;
-#        elif (WB32_USBPRE == WB32_USBPRE_DIV3)
+#elif (WB32_USBPRE == WB32_USBPRE_DIV3)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
-    RCC->USBPRE    = RCC_USBPRE_SRCEN;
+    RCC->USBPRE = RCC_USBPRE_SRCEN;
     RCC->USBPRE |= RCC_USBPRE_RATIO_3;
     RCC->USBPRE |= RCC_USBPRE_DIVEN;
 #endif
@@ -195,50 +166,35 @@ void lpwr_clock_enable(void) {
 }
 
 void wb32_stop_mode(void) {
-
     SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
 
-    /* Prevent the chip from being unable to enter stop mode due to pending interrupts */
 #if 1
     EXTI->PR = 0x7FFFF;
     for (uint8_t i = 0; i < 8; i++) {
         for (uint8_t j = 0; j < 32; j++) {
-            /*
-             * Recommended by AI to prevent instant/false wakeups
-             */
             uint32_t mask = (0x01UL << j);
             if (NVIC->ISPR[i] & mask) {
-                NVIC->ICPR[i] = mask; /* Properly clear pending IRQ */
+                NVIC->ICPR[i] = mask;
             }
         }
     }
-    SCB->ICSR |= SCB_ICSR_PENDSTCLR_Msk; // Clear Systick IRQ Pending
+    SCB->ICSR |= SCB_ICSR_PENDSTCLR_Msk;
 #endif
 
-    /* Clear all bits except DBP and FCLKSD bit */
     PWR->CR0 &= 0x09U;
-
-    // STOP LP4 MODE S32KON
     PWR->CR0 |= 0x3B004U;
     PWR->CFGR = 0x3B3;
 
     PRE_LP();
 
-    /* Set SLEEPDEEP bit of Cortex System Control Register */
     SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;
-
-    /* Request Wait For Interrupt */
     __WFI();
-
     POST_LP();
-
-    /* Clear SLEEPDEEP bit of Cortex System Control Register */
     SCB->SCR &= (~SCB_SCR_SLEEPDEEP_Msk);
 
     SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
 }
 
 void mcu_stop_mode(void) {
-
     wb32_stop_mode();
 }
