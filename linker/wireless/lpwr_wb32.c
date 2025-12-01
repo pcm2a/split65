@@ -9,11 +9,25 @@
 #    include "uart.h"
 #endif
 
-/*
- * Removed [MATRIX_ROWS] and [MATRIX_COLS] to fix sleep mode
- */
-static ioline_t row_pins[] = MATRIX_ROW_PINS;
-static ioline_t col_pins[] = MATRIX_COL_PINS;
+#define MATRIX_SPLIT_IS_MASTER()       true
+
+#if defined(MATRIX_ROW_PINS_RIGHT) && defined(MATRIX_COL_PINS_RIGHT)
+    #define LP_MATRIX_ROWS                 MATRIX_ROWS/2
+    #    undef MATRIX_SPLIT_IS_MASTER
+    #    define MATRIX_SPLIT_IS_MASTER() is_keyboard_master()
+#else
+    #define LP_MATRIX_ROWS                 MATRIX_ROWS
+#endif
+
+#define LP_MATRIX_COLS                 MATRIX_COLS
+
+static ioline_t row_pins[LP_MATRIX_ROWS] = MATRIX_ROW_PINS;
+static ioline_t col_pins[LP_MATRIX_COLS] = MATRIX_COL_PINS;
+
+#if defined(MATRIX_ROW_PINS_RIGHT) && defined(MATRIX_COL_PINS_RIGHT)
+static ioline_t row_pins_r[LP_MATRIX_ROWS] = MATRIX_ROW_PINS_RIGHT;
+static ioline_t col_pins_r[LP_MATRIX_COLS] = MATRIX_COL_PINS_RIGHT;
+#endif
 
 #if PAL_USE_CALLBACKS != TRUE
 #    error PAL_USE_CALLBACKS must be set to TRUE!
@@ -46,6 +60,9 @@ void palcallback(void *arg) {
             lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_UART);
         } break;
 #endif
+        case(18):{
+            lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_USB);
+        }break;
         default: {
             lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_MATRIX);
         } break;
@@ -73,6 +90,7 @@ void lpwr_exti_init(void) {
     pal_events_init();
 
 #if DIODE_DIRECTION == ROW2COL
+    if (MATRIX_SPLIT_IS_MASTER()){
     for (uint8_t i = 0; i < ARRAY_SIZE(col_pins); i++) {
         if (col_pins[i] != NO_PIN) {
             setPinOutputOpenDrain(col_pins[i]);
@@ -85,6 +103,22 @@ void lpwr_exti_init(void) {
             setPinInputHigh(row_pins[i]);
             waitInputPinDelay();
             palEnableLineEvent(row_pins[i], PAL_EVENT_MODE_FALLING_EDGE);
+        }
+    }
+    } else {
+        for (uint8_t i = 0; i < ARRAY_SIZE(col_pins_r); i++) {
+            if (col_pins_r[i] != NO_PIN) {
+                setPinOutputOpenDrain(col_pins_r[i]);
+                writePinLow(col_pins_r[i]);
+            }
+        }
+
+        for (uint8_t i = 0; i < ARRAY_SIZE(row_pins_r); i++) {
+            if (row_pins_r[i] != NO_PIN) {
+                setPinInputHigh(row_pins_r[i]);
+                waitInputPinDelay();
+                palEnableLineEvent(row_pins_r[i], PAL_EVENT_MODE_FALLING_EDGE);
+            }
         }
     }
 #elif DIODE_DIRECTION == COL2ROW
@@ -105,11 +139,22 @@ void lpwr_exti_init(void) {
 #endif
 
 #ifndef LPWR_UART_WAKEUP_DISABLE
+    extern bool lower_sleep;
+    if (!lower_sleep){
     setPinInput(UART_RX_PIN);
     waitInputPinDelay();
     palEnableLineEvent(UART_RX_PIN, PAL_EVENT_MODE_BOTH_EDGES);
+    }
 #endif
 
+#ifdef SPLIT_KEYBOARD
+    setPinInput(SERIAL_USART_RX_PIN);
+    waitInputPinDelay();
+    palEnableLineEvent(SERIAL_USART_RX_PIN, PAL_EVENT_MODE_BOTH_EDGES);
+#endif
+
+    palEnableLineEvent(A12,PAL_EVENT_MODE_RISING_EDGE);
+    nvicEnableVector(USBP_WKUP_IRQn,6);
     lpwr_exti_init_hook();
 
     /* IRQ subsystem initialization.*/
@@ -187,8 +232,26 @@ void lpwr_clock_enable(void) {
     rccEnableI2C2();
 #endif
 
+#if WB32_GPT_USE_TIM1 || WB32_ICU_USE_TIM1 || WB32_PWM_USE_TIM1
+    rccEnableTIM1();
+#endif
+#if WB32_ST_USE_TIM2 || WB32_GPT_USE_TIM2 || WB32_ICU_USE_TIM2 || WB32_PWM_USE_TIM2
+    rccEnableTIM2();
+#endif
+#if WB32_ST_USE_TIM3 || WB32_GPT_USE_TIM3 || WB32_ICU_USE_TIM3 || WB32_PWM_USE_TIM3
+    rccEnableTIM3();
+#endif
+#if WB32_ST_USE_TIM4 || WB32_GPT_USE_TIM4 || WB32_ICU_USE_TIM4 || WB32_PWM_USE_TIM4
+    rccEnableTIM4();
+#endif
+
 #ifndef LPWR_UART_WAKEUP_DISABLE
     palSetLineMode(UART_RX_PIN, PAL_MODE_ALTERNATE(UART_RX_PAL_MODE) | PAL_OUTPUT_TYPE_PUSHPULL | PAL_OUTPUT_SPEED_HIGHEST);
+#endif
+
+#ifdef SPLIT_KEYBOARD
+    palSetLineMode(SERIAL_USART_TX_PIN, PAL_MODE_ALTERNATE(SERIAL_USART_TX_PAL_MODE) | PAL_OUTPUT_TYPE_PUSHPULL | PAL_OUTPUT_SPEED_HIGHEST);
+    palSetLineMode(SERIAL_USART_RX_PIN, PAL_MODE_ALTERNATE(SERIAL_USART_RX_PAL_MODE) | PAL_OUTPUT_TYPE_PUSHPULL | PAL_OUTPUT_SPEED_HIGHEST);
 #endif
 
     lpwr_clock_enable_user();
@@ -203,12 +266,8 @@ void wb32_stop_mode(void) {
     EXTI->PR = 0x7FFFF;
     for (uint8_t i = 0; i < 8; i++) {
         for (uint8_t j = 0; j < 32; j++) {
-            /*
-             * Recommended by AI to prevent instant/false wakeups
-             */
-            uint32_t mask = (0x01UL << j);
-            if (NVIC->ISPR[i] & mask) {
-                NVIC->ICPR[i] = mask; /* Properly clear pending IRQ */
+            if (NVIC->ISPR[i] & (0x01UL < j)) {
+                NVIC->ICPR[i] = (0x01UL < j);
             }
         }
     }

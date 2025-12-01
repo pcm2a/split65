@@ -15,7 +15,7 @@
 #define HS_MODEIO_DETECTION_TIME          50
 #define HS_LBACK_TIMEOUT                  (30 * 1000)
 #ifndef HS_SLEEP_TIMEOUT
-#    define HS_SLEEP_TIMEOUT              (1 * 300000) // Default: 5 minutes
+#    define HS_SLEEP_TIMEOUT              (1 * 60000) // Default: 5 minutes
 #endif
 
 enum modeio_mode {

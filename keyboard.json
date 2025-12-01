@@ -109,7 +109,7 @@
             "speed": 100,
             "hue": 240,
             "sat": 255,
-            "val": 80
+            "val": 50
         },
         "driver": "ws2812",
         "layout": [

@@ -6,7 +6,7 @@
 #include "usb_main.h"
 
 #ifndef LPWR_TIMEOUT
-#    define LPWR_TIMEOUT 300000 // 5min
+#    define LPWR_TIMEOUT 0 // 5min
 #endif
 
 #ifndef LPWR_PRESLEEP_DELAY
@@ -19,6 +19,18 @@
 
 #ifndef LPWR_WAKEUP_DELAY
 #    define LPWR_WAKEUP_DELAY 200
+#endif
+
+#ifdef TP_UART
+    #include "touch.h"
+#endif
+
+#ifdef GPIO_UART_ENABLE
+#include "iprint.h"
+#include <stdarg.h>
+#define DEBUG(fmt, ...) iprintf(fmt, ##__VA_ARGS__)
+#else
+#define DEBUG(fmt, ...)
 #endif
 
 static lpwr_state_t lpwr_state       = LPWR_NORMAL;
@@ -262,6 +274,25 @@ void lpwr_stop_cb(void) {
         case LPWR_WAKEUP_UART: {
             lpwr_set_state(LPWR_STOP);
         } break;
+#ifdef TP_UART
+        case LPWR_WAKEUP_TP_PAD: {
+            // uint8_t data[3];
+            // touch_drivers_init(9600);
+            // if (touch_available()) touch_receive(data,3);
+            // DEBUG("data[0] = %d %d %dr\n",data[0],data[1],data[2]);
+            // if (data[0] == 0x66 && data[2] != 0x32 && data[2] == 0x65) {
+                // lpwr_set_state(LPWR_WAKEUP);
+            // }
+            // else{
+                // lpwr_set_state(LPWR_STOP);
+            // }
+
+            // if (wireless_get_current_devs() != DEVS_USB && *md_getp_state() == MD_STATE_CONNECTED){
+                lpwr_set_state(LPWR_WAKEUP);
+            // }
+
+        } break;
+#endif
         default: {
             lpwr_set_state(LPWR_WAKEUP);
         } break;

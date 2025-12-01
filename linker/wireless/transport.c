@@ -3,19 +3,18 @@
 
 #include "quantum.h"
 #include "module.h"
-#include "usb_device_state.h"
 #include "usb_main.h"
 #include "transport.h"
+#include "wireless.h"
 
 #ifndef USB_POWER_DOWN_DELAY
-#    define USB_POWER_DOWN_DELAY 7000
+#    define USB_POWER_DOWN_DELAY 10000
 #endif
 
 extern host_driver_t chibios_driver;
 extern host_driver_t wireless_driver;
 
 static transport_t transport = TRANSPORT_USB;
-bool temp;
 
 void wls_transport_enable(bool enable) __attribute__((weak));
 void wls_transport_enable(bool enable) {
@@ -97,7 +96,7 @@ transport_t get_transport(void) {
 }
 uint32_t suspend_timer = 0x00;
 void usb_remote_wakeup(void) {
-
+    if (wireless_get_current_devs() == DEVS_USB){
 #ifdef USB_REMOTE_USE_QMK
     if (USB_DRIVER.state == USB_SUSPENDED) {
         dprintln("suspending keyboard");
@@ -127,7 +126,6 @@ void usb_remote_wakeup(void) {
         if (sync_timer_elapsed32(suspend_timer) >= USB_POWER_DOWN_DELAY) {
             suspend_timer = 0x00;
             extern void lpwr_set_timeout_manual(bool enable);
-            temp = true;
             // suspend_power_down();
             lpwr_set_timeout_manual(true);
         }
@@ -135,6 +133,9 @@ void usb_remote_wakeup(void) {
         suspend_timer = 0x00;
     }
 #endif
+    } else {
+        suspend_timer = 0x00;
+    }
 }
 
 #ifndef USB_REMOTE_USE_QMK

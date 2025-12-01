@@ -60,9 +60,15 @@
 #define UART_TX_PAL_MODE                    7
 #define UART_RX_PAL_MODE                    7
 
+#define SERIAL_DRIVER                       SD3
+#define SD1_TX_PIN                          C10
+#define SD1_RX_PIN                          C11
+
 #define SERIAL_USART_DRIVER SD1
 #define SERIAL_USART_TX_PIN A9
 #define SERIAL_USART_RX_PIN A10
+#define SERIAL_USART_TX_PAL_MODE 7
+#define SERIAL_USART_RX_PAL_MODE 7
 #define SERIAL_USART_CONFIG {115200, 3, 0, 0, 0};
 #define SERIAL_USART_FULL_DUPLEX
 #define SELECT_SOFT_SERIAL_SPEED 1
@@ -79,7 +85,6 @@
 #define SPI_MOSI_PIN                        B5
 #define SPI_MISO_PIN                        B4
 
-
 /* Flash */
 #define EXTERNAL_FLASH_SPI_SLAVE_SELECT_PIN C12
 #define WEAR_LEVELING_BACKING_SIZE (8 * 1024)
@@ -93,7 +98,6 @@
 /* WS2812 */
 #define WS2812_SPI_DRIVER  SPIDM2
 #define WS2812_SPI_DIVISOR 32
-#define WS2812_BYTE_ORDER WS2812_BYTE_ORDER_RGB
 
 /* rgb_record */
 #define ENABLE_RGB_MATRIX_RGBR_PLAY

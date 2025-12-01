@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "wls/wls.h"
 #include "rgb_record/rgb_record.h"
 #include "quantum.h"
 #include "serial_usart.h"
 #ifdef WIRELESS_ENABLE
-#    include "wls/wls.h"
 #    include "wireless.h"
 #    include "usb_main.h"
 #    include "lowpower.h"
@@ -149,7 +149,6 @@ void keyboard_post_init_kb(void) {
 #ifdef CONSOLE_ENABLE
     debug_enable = true;
 #endif
-
     eeconfig_confinfo_init();
 
 #ifdef LED_POWER_EN_PIN
@@ -199,9 +198,7 @@ void keyboard_post_init_kb(void) {
 
     start_hsv = rgb_matrix_get_hsv();
 
-#ifdef WIRELESS_ENABLE
     pov = *md_getp_bat();
-#endif
     // usart_init();
     transaction_register_rpc(USER_SYNC_MMS, user_sync_mms_slave_handler);
 }
@@ -251,12 +248,71 @@ void suspend_wakeup_init_kb(void) {
     hs_rgb_blink_set_timer(timer_read32());
 }
 
+void suspend_wakeup_init_user(void) {
+    usart_init();
+    master_to_slave_t m2s = {0};
+    slave_to_master_t s2m = {0};
+    m2s.cmd               = 0xCC;
+    if (transaction_rpc_exec(USER_SYNC_MMS, sizeof(m2s), &m2s, sizeof(s2m), &s2m)) {
+        if (s2m.resp == 0x00) {}
+        dprintf("Slave Sleep OK\n");
+    } else {
+        dprint("Slave sync failed!\n");
+    }
+}
+
+void suspend_power_down_user(void) {
+
+    master_to_slave_t m2s = {0};
+    slave_to_master_t s2m = {0};
+    m2s.cmd               = 0xBB;
+    if (transaction_rpc_exec(USER_SYNC_MMS, sizeof(m2s), &m2s, sizeof(s2m), &s2m)) {
+        if (s2m.resp == 0x00) {}
+        dprintf("Slave Sleep OK\n");
+    } else {
+        dprint("Slave sync failed!\n");
+    }
+
+}
+
 bool lpwr_is_allow_timeout_hook(void) {
 
-    if (wireless_get_current_devs() == DEVS_USB) {
+    if (wireless_get_current_devs() == DEVS_USB && is_keyboard_master()) {
         return false;
     }
 
+    return true;
+}
+
+bool lpwr_is_allow_presleep_hook(void) {
+    extern bool charging_state;
+
+    if (is_keyboard_master()) {
+        master_to_slave_t m2s = {0};
+        slave_to_master_t s2m = {0};
+        m2s.cmd               = 0xAA;
+        m2s.body[0] = lower_sleep;
+        if (transaction_rpc_exec(USER_SYNC_MMS, sizeof(m2s), &m2s, sizeof(s2m), &s2m)) {
+            if (s2m.resp == 0x00) {}
+            dprintf("Slave Sleep OK\n");
+        } else {
+            dprint("Slave sync failed!\n");
+        }
+
+        if (confinfo.devs != DEVS_USB) {
+            palSetLineMode(SERIAL_USART_RX_PIN, PAL_OUTPUT_TYPE_OPENDRAIN);
+            palSetLineMode(SERIAL_USART_TX_PIN, PAL_OUTPUT_TYPE_OPENDRAIN);
+        }
+    }
+
+    if ((wireless_get_current_devs() == DEVS_USB) && (!charging_state)) {
+
+        if (USB_DRIVER.state != USB_STOP) {
+            usb_power_disconnect();
+            usbDisconnectBus(&USBD1);
+            usbStop(&USBD1);
+        }
+    }
     return true;
 }
 
@@ -266,8 +322,8 @@ void wireless_post_task(void) {
     if (post_init_timer && timer_elapsed32(post_init_timer) >= 100) {
 
         md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);   // get the module fw version.
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_EN);  // timeout 30min to sleep in bt mode, enable
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_EN); // timeout 30min to sleep in 2.4g mode, enable
+        md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_DIS);  // timeout 30min to sleep in bt mode, disable
+        md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_DIS); // timeout 30min to sleep in 2.4g mode, disable
         wireless_devs_change(!confinfo.devs, confinfo.devs, false);
         post_init_timer = 0x00;
     }
@@ -465,6 +521,12 @@ void im_rgblight_increase(void) {
 uint32_t hs_ct_time;
 RGB rgb_test_open;
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
+
+    // Reset the HS_SLEEP_TIMEOUT timer on every keypress to prevent premature sleep
+    // QMK's built-in split activity sync handles syncing between halves automatically
+    if (record->event.pressed) {
+        hs_rgb_blink_set_timer(timer_read32());
+    }
 
     if (process_record_user(keycode, record) != true) {
         return false;
@@ -1057,13 +1119,11 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
             return true;
         } break;
-#ifdef WIRELESS_ENABLE
         case HS_BATQ: {
             extern bool rk_bat_req_flag;
             rk_bat_req_flag = (confinfo.devs != DEVS_USB) && record->event.pressed;
             return false;
         } break;
-#endif
 
         default:
             break;
@@ -1073,7 +1133,6 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 }
 
 void housekeeping_task_user(void) { // loop
-#ifdef WIRELESS_ENABLE
     uint8_t hs_now_mode;
     static uint32_t hs_current_time;
 
@@ -1095,16 +1154,13 @@ void housekeeping_task_user(void) { // loop
         md_send_devctrl(hs_now_mode);
         md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
     }
-#endif
 
     if (is_keyboard_master()) {
         static uint32_t last_sync = 0;
         if (timer_elapsed32(last_sync) > 2000) {
             last_sync = timer_read32();
-#ifdef WIRELESS_ENABLE
             pov = *md_getp_bat();
             master_sync_mms_slave(wireless_get_current_devs(), wireless_get_current_devs(), pov);
-#endif
         }
     }
 }
@@ -1265,9 +1321,13 @@ void rgb_matrix_hs_bat(void) {
         }
     }
 }
-
+bool temp,im_test_rate_flag;
 void bat_indicators(void) {
     static uint32_t battery_process_time = 0;
+
+    if (!is_keyboard_master())  {
+        return;
+    }
 
     if (charging_state && (bat_full_flag)) {
         battery_process_time = 0;
@@ -1490,16 +1550,12 @@ void hs_reset_settings(void) {
 
         return;
     }
-#ifdef WIRELESS_ENABLE
     hs_rgb_blink_set_timer(timer_read32());
-#endif
     keyboard_post_init_kb();
 }
 
 void lpwr_wakeup_hook(void) {
-#ifdef WIRELESS_ENABLE
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
-#endif
 
     if (rgb_matrix_get_val() != 0){
         gpio_write_pin_high(LED_POWER_EN_PIN);
@@ -1518,9 +1574,27 @@ void user_sync_mms_slave_handler(uint8_t in_buflen, const void* in_data, uint8_t
     switch(m2s->cmd)
     {
         case 0x55:  //sync multimode
-#ifdef WIRELESS_ENABLE
             wireless_devs_change(m2s->body[0], m2s->body[1], false);
-#endif
+            s2m->resp = 0x00;
+        break;
+        case 0xAA:
+            if (confinfo.devs != DEVS_USB) {
+                palSetLineMode(SERIAL_USART_RX_PIN, PAL_OUTPUT_TYPE_OPENDRAIN);
+                palSetLineMode(SERIAL_USART_TX_PIN, PAL_OUTPUT_TYPE_OPENDRAIN);
+            }
+            s2m->resp = 0x00;
+            lower_sleep = m2s->body[0];
+            lpwr_set_timeout_manual(true);
+            break;
+        case 0xBB:
+
+            gpio_write_pin_low(A5);
+            gpio_write_pin_low(A8);
+            s2m->resp = 0x00;
+            break;
+        case 0xCC:
+            gpio_write_pin_high(A5);
+            gpio_write_pin_high(A8);
             s2m->resp = 0x00;
         break;
         case 0xDD:
