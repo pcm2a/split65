@@ -21,6 +21,18 @@
 #    define LPWR_WAKEUP_DELAY 200
 #endif
 
+#ifdef TP_UART
+    #include "touch.h"
+#endif
+
+#ifdef GPIO_UART_ENABLE
+#include "iprint.h"
+#include <stdarg.h>
+#define DEBUG(fmt, ...) iprintf(fmt, ##__VA_ARGS__)
+#else
+#define DEBUG(fmt, ...)
+#endif
+
 static lpwr_state_t lpwr_state       = LPWR_NORMAL;
 static lpwr_mode_t lpwr_mode         = LPWR_MODE_TIMEOUT;
 static uint32_t lpwr_timeout_value   = LPWR_TIMEOUT;
@@ -116,7 +128,14 @@ void md_receive_host_cb(bool resume) {
             lpwr_update_timestamp();
             lpwr_set_state(LPWR_WAKEUP);
         }
-    } else {
+    }
+    /*
+     * Commenting out these lines might prevent a flicker but it also
+     * makes the keyboard become unresponsive after going to sleep. AI suggested
+     * several variations but they all either did not fix the flicker or caused
+     * the keyboard to lock up after sleep.
+     */
+    else {
         if (lpwr_get_state() == LPWR_NORMAL) {
             manual_timeout = true;
         }
@@ -262,6 +281,25 @@ void lpwr_stop_cb(void) {
         case LPWR_WAKEUP_UART: {
             lpwr_set_state(LPWR_STOP);
         } break;
+#ifdef TP_UART
+        case LPWR_WAKEUP_TP_PAD: {
+            // uint8_t data[3];
+            // touch_drivers_init(9600);
+            // if (touch_available()) touch_receive(data,3);
+            // DEBUG("data[0] = %d %d %dr\n",data[0],data[1],data[2]);
+            // if (data[0] == 0x66 && data[2] != 0x32 && data[2] == 0x65) {
+                // lpwr_set_state(LPWR_WAKEUP);
+            // }
+            // else{
+                // lpwr_set_state(LPWR_STOP);
+            // }
+
+            // if (wireless_get_current_devs() != DEVS_USB && *md_getp_state() == MD_STATE_CONNECTED){
+                lpwr_set_state(LPWR_WAKEUP);
+            // }
+
+        } break;
+#endif
         default: {
             lpwr_set_state(LPWR_WAKEUP);
         } break;

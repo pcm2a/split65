@@ -113,6 +113,13 @@
             "starlight_dual_sat": true,
             "riverflow": true
         },
+        "default": {
+            "animation": "solid_color",
+            "speed": 100,
+            "hue": 0,
+            "sat": 255,
+            "val": 50
+        },
         "driver": "ws2812",
         "layout": [
             { "matrix": [5, 5], "x": 65, "y": 64, "flags": 4 },

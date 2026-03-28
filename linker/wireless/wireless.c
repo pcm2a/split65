@@ -1,4 +1,3 @@
-
 // Copyright 2024 Su (@isuua)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -138,13 +137,13 @@ void wireless_send_nkro(report_nkro_t *report) {
     }
 
     // wireless_driver.send_keyboard(&temp_report_keyboard);
-    while(smsg_is_busy()) wireless_task();
+    while(smsg_is_busy()) wireless_task(); // AI said to comment this out to help with lockups
     host_keyboard_send(&temp_report_keyboard);
     md_send_nkro(wls_report_nkro);
 }
 
 void wireless_send_mouse(report_mouse_t *report) {
-    
+
     if(MD_STATE_PAIRING == *md_getp_state()){
         return;
     }
@@ -241,25 +240,25 @@ void usb_mode_test_report_task(void) {
     static report_mouse_t mouse_format = {0};
 
     switch (flip) {
-        case 0: { 
+        case 0: {
             mouse_format.x = 10;
             mouse_format.y = 0;
             host_mouse_send(&mouse_format);
             flip = 1;
         } break;
-        case 1: { 
+        case 1: {
             mouse_format.x = 0;
             mouse_format.y = -10;
             host_mouse_send(&mouse_format);
             flip = 2;
         } break;
-        case 2: { 
+        case 2: {
             mouse_format.x = -10;
             mouse_format.y = 0;
             host_mouse_send(&mouse_format);
             flip = 3;
         } break;
-        case 3: { 
+        case 3: {
             mouse_format.x = 0;
             mouse_format.y = 10;
             host_mouse_send(&mouse_format);
@@ -300,7 +299,7 @@ void wireless_task(void) {
     }
 }
 
-void housekeeping_task_kb(void) {
-    if (wireless_get_current_devs() == DEVS_USB && im_test_rate_flag) usb_mode_test_report_task();
-    wireless_task();
-}
+// void housekeeping_task_kb(void) {
+//     if (wireless_get_current_devs() == DEVS_USB && im_test_rate_flag) usb_mode_test_report_task();
+//     wireless_task();
+// }
