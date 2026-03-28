@@ -3,9 +3,9 @@
 
 #include "quantum.h"
 #include "module.h"
-#include "usb_device_state.h"
 #include "usb_main.h"
 #include "transport.h"
+#include "usb_device_state.h"
 
 #ifndef USB_POWER_DOWN_DELAY
 #    define USB_POWER_DOWN_DELAY 7000
@@ -23,7 +23,7 @@ void wls_transport_enable(bool enable) {
     if (enable) {
         if (host_get_driver() != &wireless_driver) {
             host_set_driver(&wireless_driver);
-            usb_device_state_set_protocol(USB_PROTOCOL_REPORT);  // default with true
+            usb_device_state_set_protocol(USB_PROTOCOL_REPORT); // default with report protocol
         }
     } else {
         if (*md_getp_state() == MD_STATE_CONNECTED) {
