@@ -114,9 +114,9 @@
             "riverflow": true
         },
         "default": {
-            "animation": "solid_color",
+            "animation": "jellybean_raindrops",
             "speed": 100,
-            "hue": 0,
+            "hue": 250,
             "sat": 255,
             "val": 50
         },

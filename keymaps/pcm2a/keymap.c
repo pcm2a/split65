@@ -8,8 +8,8 @@ static const int LED_TOTAL = 68;
 static const uint8_t GAME_LED_IDS[] = {41, 47, 48, 49, /* these are o k l ; */ 36, 52, 53 /* these are end, pgup, pgdn */};
 
 // Add this near the top of your keymap.c file, after includes
-static bool last_charging_state = false;
-static bool rgb_initialized = false;
+// static bool last_charging_state = false;
+// static bool rgb_initialized = false;
 static uint32_t last_charging_check = 0;
 
 enum layers {
@@ -109,26 +109,18 @@ bool rgb_matrix_indicators_user(void) {
     return true;
 }
 
-// Add this function to handle RGB mode changes based on charging state
-// Uses _noeeprom variants to avoid EEPROM wear
+// Use animation if the device is in wired mode.
+// In wireless mode, use solid color to save battery and prevent lockups.
 void update_rgb_based_on_power(void) {
-    bool current_charging = gpio_read_pin(HS_BAT_CABLE_PIN);
-
-    // Only change if state has changed (or first run)
-    if (current_charging != last_charging_state || !rgb_initialized) {
-        last_charging_state = current_charging;
-        rgb_initialized = true;
-
-        if (current_charging) {
-            // USB/Charging: jellybean_raindrops
-            rgb_matrix_mode_noeeprom(RGB_MATRIX_JELLYBEAN_RAINDROPS);
-            rgb_matrix_sethsv_noeeprom(250, 255, 50);
-            rgb_matrix_set_speed_noeeprom(100);
-        } else {
-            // Battery: solid_color, red
-            rgb_matrix_mode_noeeprom(RGB_MATRIX_SOLID_COLOR);
-            rgb_matrix_sethsv_noeeprom(0, 255, 50);
-        }
+    if (wireless_get_current_devs() == DEVS_USB) {
+        // USB/Charging: jellybean_raindrops
+        rgb_matrix_mode_noeeprom(RGB_MATRIX_JELLYBEAN_RAINDROPS);
+        rgb_matrix_sethsv_noeeprom(250, 255, 50);
+        rgb_matrix_set_speed_noeeprom(100);
+    } else {
+        // Battery: solid_color, red
+        rgb_matrix_mode_noeeprom(RGB_MATRIX_SOLID_COLOR);
+        rgb_matrix_sethsv_noeeprom(0, 255, 50);
     }
 }
 
