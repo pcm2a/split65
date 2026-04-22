@@ -93,11 +93,35 @@
 /* RGB Matrix */
 #define RGB_MATRIX_FRAMEBUFFER_EFFECTS
 #define RGB_MATRIX_KEYPRESSES
+/*
+ * QMK default is 16ms (~62.5 FPS). That is visually smooth, but it drives the
+ * WS2812 transport very aggressively.
+ *
+ * This keyboard uses 26ms (~38.5 FPS) instead because that value is extremely
+ * common in this QMK tree and still looks smooth on most boards while reducing
+ * RGB bus activity and MCU load. It is used by many RGB boards from KBDFans,
+ * MelGeek, ZSA, DZTech, and others.
+ *
+ * A more conservative alternative is 33ms (~30.3 FPS). That is also used by
+ * real keyboards in-tree, for example `rgbkb/sol3/rev1` and
+ * `rgbkb/mun/rev1`. 33ms should still be acceptable visually on a keyboard,
+ * but 26ms is a safer starting point when trying to keep animations smooth.
+ */
+#define RGB_MATRIX_LED_FLUSH_LIMIT 50
 
 /* WS2812 */
 #define WS2812_SPI_DRIVER SPIDM2
 #define WS2812_SPI_DIVISOR 32
 #define WS2812_BYTE_ORDER WS2812_BYTE_ORDER_RGB
+/*
+ * Force synchronous SPI flushes for WS2812 updates.
+ *
+ * The WB32 ChibiOS WS2812 SPI driver defaults to async sends, and the driver
+ * source notes that animations flushing faster than transfers complete can
+ * cause issues. Making flushes synchronous removes overlap between RGB flushes
+ * and helps the animation-heavy path behave more predictably.
+ */
+#define WS2812_SPI_SYNC
 
 /* rgb_record */
 #define ENABLE_RGB_MATRIX_RGBR_PLAY

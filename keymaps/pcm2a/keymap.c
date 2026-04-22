@@ -109,18 +109,40 @@ bool rgb_matrix_indicators_user(void) {
     return true;
 }
 
-// Use animation if the device is in wired mode.
-// In wireless mode, use solid color to save battery and prevent lockups.
+/*
+ * FIX 2: Guard RGB mode changes to only fire when the power source changes.
+ * Changed from: unconditionally calling rgb_matrix_mode_noeeprom() and
+ *   rgb_matrix_sethsv_noeeprom() every 500ms. Each call resets animation
+ *   state, triggers a full LED chain re-render, and an extra SPI flush on
+ *   the split keyboard. This created bursts of SPI activity that competed
+ *   with the split serial UART for MCU time, contributing to lockups.
+ *   On the slave half, wireless_get_current_devs() may not match the
+ *   master, causing erratic mode switching.
+ * Changed to: track last-known device state and only apply RGB changes
+ *   when it transitions between USB and wireless (or on first run).
+ */
+static uint8_t last_power_devs = 0xFF; // impossible initial value forces first-run update
+
 void update_rgb_based_on_power(void) {
-    if (wireless_get_current_devs() == DEVS_USB) {
+    uint8_t current_devs = wireless_get_current_devs();
+    bool is_usb = (current_devs == DEVS_USB);
+    bool was_usb = (last_power_devs == DEVS_USB);
+
+    // Only update when the power source actually changes (or first run)
+    if (last_power_devs != 0xFF && is_usb == was_usb) {
+        return;
+    }
+    last_power_devs = current_devs;
+
+    if (is_usb) {
         // USB/Charging: jellybean_raindrops
         rgb_matrix_mode_noeeprom(RGB_MATRIX_JELLYBEAN_RAINDROPS);
         rgb_matrix_sethsv_noeeprom(250, 255, 50);
         rgb_matrix_set_speed_noeeprom(100);
     } else {
         // Battery: solid_color, red
-        rgb_matrix_mode_noeeprom(RGB_MATRIX_SOLID_COLOR);
-        rgb_matrix_sethsv_noeeprom(0, 255, 50);
+        // rgb_matrix_mode_noeeprom(RGB_MATRIX_SOLID_COLOR);
+        // rgb_matrix_sethsv_noeeprom(0, 255, 50);
     }
 }
 

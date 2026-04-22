@@ -278,6 +278,11 @@ void md_init(void) {
 }
 
 void md_main_task(void) {
+    // The wireless module UART (UART3, C10/C11) only exists on the master.
+    // On the slave these pins are floating. Receiving on a floating RX can
+    // spin or block the main loop; sending goes nowhere and burns CPU on
+    // 400ms of retries per message. Both starve split serial.
+    if (!is_keyboard_master()) return;
 
     md_send_pkt_task();
     md_receive_msg_task();

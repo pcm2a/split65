@@ -347,6 +347,13 @@ bool lpwr_is_allow_presleep_hook(void) {
 }
 
 void wireless_post_task(void) {
+    // The slave has no wireless module, no BT/2.4G mode switch (C14/C15),
+    // and no need for initial device-control commands. Running this on
+    // the slave causes hs_mode_scan to read floating pins as USB mode,
+    // triggering restart_usb_driver (50ms block) every few seconds and
+    // starving split serial until the right side appears dead.
+    if (!is_keyboard_master()) return;
+
     // auto switching devs
     if (post_init_timer && timer_elapsed32(post_init_timer) >= 100) {
         md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);   // get the module fw version.
@@ -1173,25 +1180,30 @@ void housekeeping_task_kb(void) { // loop
         wireless_task();
 
 #ifdef WIRELESS_ENABLE
-    uint8_t         hs_now_mode;
-    static uint32_t hs_current_time;
+    // Battery/charging pins only exist on the master PCB. On the slave,
+    // these reads return garbage and the resulting md_send_devctrl calls
+    // push commands to UART3 (connected to nothing), wasting CPU on retries.
+    if (is_keyboard_master()) {
+        uint8_t         hs_now_mode;
+        static uint32_t hs_current_time;
 
-    charging_state = gpio_read_pin(HS_BAT_CABLE_PIN);
+        charging_state = gpio_read_pin(HS_BAT_CABLE_PIN);
 
-    bat_full_flag = gpio_read_pin(BAT_FULL_PIN);
+        bat_full_flag = gpio_read_pin(BAT_FULL_PIN);
 
-    if (charging_state && (bat_full_flag)) {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
-    } else if (charging_state) {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING;
-    } else {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_STOP;
-    }
+        if (charging_state && (bat_full_flag)) {
+            hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
+        } else if (charging_state) {
+            hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING;
+        } else {
+            hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_STOP;
+        }
 
-    if (!hs_current_time || timer_elapsed32(hs_current_time) > 1000) {
-        hs_current_time = timer_read32();
-        md_send_devctrl(hs_now_mode);
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
+        if (!hs_current_time || timer_elapsed32(hs_current_time) > 1000) {
+            hs_current_time = timer_read32();
+            md_send_devctrl(hs_now_mode);
+            md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
+        }
     }
 #endif
 
