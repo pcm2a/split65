@@ -2,7 +2,7 @@
  * Use a RGB_MATRIX_TIMEOUT that is less than the sleep timeouts to
  * make sure the RGB will be turned off.
  */
-#define RGB_MATRIX_TIMEOUT 10000 // 2 minutes
+#define RGB_MATRIX_TIMEOUT 120000 // 2 minutes
 /*
  * There are two different sleep timeouts, one in wls.h and one is in lowpower.c.
  *
@@ -14,3 +14,8 @@
  */
 #define HS_SLEEP_TIMEOUT 15000 // 5 minutes
 #define LPWR_TIMEOUT 600000 // 10 minutes
+
+#define ENCODER_RESOLUTION 2
+
+#undef DYNAMIC_KEYMAP_LAYER_COUNT
+#define DYNAMIC_KEYMAP_LAYER_COUNT 5
